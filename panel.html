@@ -298,6 +298,7 @@ function save(){var c=Object.assign({},DATA);delete c.pins;delete c.live;LS.set(
 // ---------------- Estado y vista ----------------
 function pendingFor(id){return DATA.pending.filter(function(p){return p.id===String(id)}).slice(-1)[0]}
 function st(it){var p=pendingFor(it.id),e=it.Estado||'Pendiente';if(e!=='Realizada'&&e!=='En proceso')e=e==='Por aprobar'?'En proceso':'Pendiente';
+  if(e==='Realizada')p=null; // ya realizada: no se muestra «Por validar»
   var late=e!=='Realizada'&&((it.Fecha&&it.Fecha<todayISO)||(!it.Fecha&&it.Mes&&it.Mes<thisMonth));return {e:e,late:late,p:p}}
 function pct(list){return list.length?list.filter(function(it){return st(it).e==='Realizada'}).length/list.length*100:null}
 function cls(p){return p===null?'':(p>=90?'ok':(p>=70?'mid':'bad'))}
@@ -542,6 +543,8 @@ async function applyMoves(mv){var ids=[],fe={};for(var id in mv){var it=DATA.ite
 function hoyCL(){try{return new Date().toLocaleDateString('sv-SE',{timeZone:'America/Santiago'})}catch(e){return new Date().toISOString().slice(0,10)}}
 async function autoApply(){
   var ok=DATA.pending.filter(function(q){return q.auto&&q.conf==='alta'}),done=[];
+  // Solicitudes «Realizada» cuya actividad ya figura realizada en SharePoint: se limpian de la cola
+  DATA.pending.forEach(function(q){var it=DATA.items.filter(function(x){return x.id===String(q.id)})[0];if(it&&it.Estado==='Realizada'&&q.estado==='Realizada'&&!(q.auto&&q.conf==='alta'))done.push(q.qid)});
   for(var i=0;i<ok.length;i++){var q=ok[i],it=DATA.items.filter(function(x){return x.id===q.id})[0];
     if(it&&it.Fecha&&String(it.Fecha).slice(0,10)>hoyCL())continue; // nunca se marcan actividades futuras
     try{if(it&&it.Estado!=='Realizada'){var fields={Estado:'Realizada',FechaRealizada:q.at.slice(0,10)+'T12:00:00Z',ReportadoPor:q.nombre||'Formulario',
