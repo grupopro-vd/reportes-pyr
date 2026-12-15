@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Resultados de pre auditorías · PRO EHS</title>
+<title>Auditorías · PRO EHS</title>
 <meta name="theme-color" content="#1d1d1b">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
@@ -78,11 +78,12 @@ pre.sum{white-space:pre-wrap;font:12.5px/1.5 Consolas,Menlo,monospace;background
 <body>
 <header class="top"><div class="in">
   <a class="back" href="./">← Inicio</a>
-  <h1>Resultados de pre auditorías</h1>
-  <p>Puntaje por centro y mes, con los ítems que no cumplen, parciales o con observaciones</p>
+  <h1>Auditorías</h1>
+  <p>Auditorías y pre auditorías: puntaje por centro y mes, tendencia y los ítems que no cumplen, parciales o con observaciones</p>
 </div></header>
 <main class="wrap">
   <div class="bar">
+    <select id="fT" aria-label="Tipo"><option value="">Auditorías y pre auditorías</option><option>Auditoría</option><option>Pre auditoría</option></select>
     <select id="fM" aria-label="Mes auditado"><option value="">Todos los meses</option></select>
     <select id="fC" aria-label="Centro"><option value="">Todos los centros</option></select>
     <select id="fR" aria-label="Resultado del ítem"><option value="">No cumple, parcial u observación</option><option value="No Cumple">Solo no cumple</option><option value="Parcial">Solo parcial</option><option value="obs">Solo con observación</option></select>
@@ -90,15 +91,15 @@ pre.sum{white-space:pre-wrap;font:12.5px/1.5 Consolas,Menlo,monospace;background
     <button type="button" class="lnk" id="fX">✕ Limpiar</button>
   </div>
   <div class="sync" id="sync"></div>
-  <div id="view"><div class="empty"><span class="spin"></span>Leyendo las pre auditorías en SharePoint…</div></div>
-  <p class="note">Se leen las pre auditorías enviadas desde la app y respaldadas en SharePoint (ReportesPYR · PRO_EHS/Gestion/Pre_Auditorias). El puntaje es (cumple + ½ parcial) / ítems aplicables, igual que en el formulario. Se listan los ítems con resultado <b>No cumple</b> o <b>Parcial</b> y los que tienen comentario aunque cumplan.</p>
+  <div id="view"><div class="empty"><span class="spin"></span>Leyendo las auditorías en SharePoint…</div></div>
+  <p class="note">Se leen las auditorías mensuales y pre auditorías enviadas desde la app y respaldadas en SharePoint (ReportesPYR · PRO_EHS/Gestion). El puntaje es (cumple + ½ parcial) / ítems aplicables, igual que en el formulario: aprobado 90% o más, en proceso 70% a 89% y crítico bajo 70%. La tendencia es una recta ajustada a los promedios mensuales y se proyecta 3 meses. Se listan los ítems con resultado <b>No cumple</b> o <b>Parcial</b> y los que tienen comentario aunque cumplan.</p>
 </main>
 
 <script src="gp-auth.js"></script>
 <script>
 (function(){
 var SITE='grupoprocl.sharepoint.com,32881a9e-1d10-427d-8d81-a8e638a346f4,8c2de84d-d5d6-4c85-8258-7ffb421c081f';
-var ROOT='PRO_EHS/Gestion/Pre_Auditorias',SPW='https://grupoprocl.sharepoint.com/sites/PYR/ReportesPYR/';
+var ROOTS=['PRO_EHS/Gestion/Auditorias','PRO_EHS/Gestion/Pre_Auditorias'],TIPOS={'AUDITORIA-MENSUAL':'Auditoría','PRE-AUDITORIA':'Pre auditoría'},CHART='https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js',GRAF=null,SPW='https://grupoprocl.sharepoint.com/sites/PYR/ReportesPYR/';
 var ADMINS=['vdiaz@grupopro.cl'];
 var ACCESO={'afuentes@grupopro.cl':['Walmart Peñón'],'felipe.diaz4@walmart.com':['Walmart Peñón'],'milize.basaure@walmart.com':['Walmart Pudahuel'],'karen.donoso@walmart.com':['Walmart Pudahuel'],
   'squisbert@grupopro.cl':['Walmart La Farfana','Líder La Reina'],'nliquitay@grupopro.cl':['Walmart Lo Aguirre','ICB','Oficina Grupo Pro']};
@@ -108,6 +109,8 @@ var $=function(s){return document.querySelector(s)};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
 var LS={get:function(k,d){try{var v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set:function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 var TOKEN='',REP='',ME='',MINE=null,RECS=[];
+var d0=new Date(),MESHOY=d0.getFullYear()+'-'+String(d0.getMonth()+1).padStart(2,'0');
+var loadScript=function(src){return new Promise(function(ok,ko){if([].slice.call(document.scripts).some(function(x){return x.src.indexOf(src)>=0}))return ok();var e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=function(){ko(new Error('No cargó '+src))};document.head.appendChild(e)})};
 function fd(s){return s?s.slice(8,10)+'-'+s.slice(5,7)+'-'+s.slice(0,4):''}
 function mesTxt(m){return m?MESES[+m.slice(5,7)-1]+' '+m.slice(0,4):'Sin mes'}
 function encPath(p){return p.split('/').map(encodeURIComponent).join('/')}
@@ -128,7 +131,7 @@ function compact(j,items){
   var apl=c.Cumple+c.Parcial+c['No Cumple'],pct=apl?(c.Cumple+c.Parcial/2)/apl*100:null;
   var m2=String(f.tipo||j.subject||'').match(/(\d+[.,]\d)\s*%/);if(m2&&pct==null)pct=parseFloat(m2[1].replace(',','.'));
   var est=(String(f.tipo||'').split('·')[1]||'').trim();
-  return {id:j.recordId||'',centro:f.centro||p.centro||'',mes:mes,fecha:String(f.fecha||'').slice(0,10),env:String(j.sentAt||'').slice(0,10),persona:f.persona||(j.reporter&&j.reporter.name)||'',
+  return {id:j.recordId||'',tipo:TIPOS[j.formCode]||'',centro:f.centro||p.centro||'',mes:mes,fecha:String(f.fecha||'').slice(0,10),env:String(j.sentAt||'').slice(0,10),persona:f.persona||(j.reporter&&j.reporter.name)||'',
     pct:pct,est:est,c:c,items:items,folder:j.folderPath||''}}
 async function cargar(force){
   try{
@@ -137,27 +140,28 @@ async function cargar(force){
     ME=quien();MINE=ADMINS.indexOf(ME)>=0?null:(ACCESO[ME]||[]);
     if(MINE&&!MINE.length){$('#view').innerHTML='<div class="msg err">Tu cuenta ('+esc(ME)+') no tiene centros asignados. Pide acceso a Valentín Díaz.</div>';return}
     if(!REP){var ds=(await g('/sites/'+SITE+'/drives?$select=id,name,webUrl')).value;REP=(ds.filter(function(d){return /\/ReportesPYR$/i.test(decodeURIComponent(d.webUrl))})[0]||{}).id;if(!REP)throw new Error('no encontré la biblioteca ReportesPYR')}
-    $('#sync').innerHTML='<span><span class="spin"></span>Buscando pre auditorías…</span>';
+    $('#sync').innerHTML='<span><span class="spin"></span>Buscando auditorías…</span>';
     var dirs={};
     async function hijos(path){var r=[],u='/drives/'+REP+'/root:/'+encPath(path)+':/children?$select=id,name,eTag,folder&$top=999';while(u){var d=await g(u).catch(function(){return {value:[]}});r=r.concat(d.value||[]);u=d['@odata.nextLink']?d['@odata.nextLink'].replace('https://graph.microsoft.com/v1.0',''):null}return r}
     async function walk(path,depth){var ls=await hijos(path),subs=[];ls.forEach(function(x){if(x.folder){if(depth<5)subs.push(path+'/'+x.name)}
         else if(/_datos\.json$/i.test(x.name)){(dirs[path]=dirs[path]||{}).json=x}else if(/planilla_resultados\.csv$/i.test(x.name)){(dirs[path]=dirs[path]||{}).csv=x}});
       for(var k=0;k<subs.length;k+=8)await Promise.all(subs.slice(k,k+8).map(function(p){return walk(p,depth+1)}))}
-    await walk(ROOT,0);
-    var keys=Object.keys(dirs).filter(function(k){return dirs[k].json}),cache=force?{}:LS.get('gpPaCache2',{}),out={};
+    for(var ri=0;ri<ROOTS.length;ri++)await walk(ROOTS[ri],0);
+    var keys=Object.keys(dirs).filter(function(k){return dirs[k].json&&!/PRUEBA/i.test(k)}),cache=force?{}:LS.get('gpAuCache1',{}),out={};
     var need=keys.filter(function(k){var d=dirs[k],c=cache[k],e=d.json.eTag+'|'+(d.csv?d.csv.eTag:'');if(c&&c.e===e){out[k]=c;return false}return true});
     for(var i=0;i<need.length;i++){
-      $('#sync').innerHTML='<span><span class="spin"></span>Leyendo pre auditoría '+(i+1)+' de '+need.length+'…</span>';
+      $('#sync').innerHTML='<span><span class="spin"></span>Leyendo auditoría '+(i+1)+' de '+need.length+'…</span>';
       var d=dirs[need[i]];
       var j=await (await g('/drives/'+REP+'/items/'+d.json.id+'/content',{raw:true})).json().catch(function(){return null});
       var items=[];if(d.csv){var r=await g('/drives/'+REP+'/items/'+d.csv.id+'/content',{raw:true});if(r.ok)items=csv(await r.text())}
       if(j)out[need[i]]={e:d.json.eTag+'|'+(d.csv?d.csv.eTag:''),d:compact(j,items)};
     }
-    LS.set('gpPaCache2',out);
-    var seen={};RECS=Object.keys(out).map(function(k){return out[k].d}).filter(function(r){if(!r.id||seen[r.id])return false;seen[r.id]=1;return !MINE||MINE.indexOf(r.centro)>=0})
+    LS.set('gpAuCache1',out);
+    var seen={};RECS=Object.keys(out).map(function(k){return out[k].d}).filter(function(r){if(!r.id||!r.tipo||seen[r.id])return false;seen[r.id]=1;return !MINE||MINE.indexOf(r.centro)>=0})
       .sort(function(a,b){return (b.mes+b.fecha).localeCompare(a.mes+a.fecha)});
     llenar();render();
-    $('#sync').innerHTML='<span>Actualizado '+new Date().toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})+' · '+RECS.length+' pre auditorías</span><button type="button" id="rf">Actualizar</button>';
+    try{await loadScript(CHART);await loadScript('gp-charts.js');grafico()}catch(e){}
+    $('#sync').innerHTML='<span>Actualizado '+new Date().toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})+' · '+RECS.length+' registros</span><button type="button" id="rf">Actualizar</button>';
     $('#rf').onclick=function(){cargar(true)};
   }catch(e){$('#view').innerHTML='<div class="msg err">No se pudieron leer las pre auditorías: '+esc(e.message)+'</div>'}
 }
@@ -167,39 +171,67 @@ function llenar(){
   sm.value=ms[v]?v:(Object.keys(ms).sort().reverse()[0]||'');
   var sc=$('#fC'),w=sc.value;sc.innerHTML='<option value="">Todos los centros</option>'+Object.keys(cs).sort().map(function(c){return '<option>'+esc(c)+'</option>'}).join('');sc.value=w;
 }
-function pctPill(p){if(p==null)return '<span class="pill p-gray">s/d</span>';var cl=p>=90?'p-ok':p>=75?'p-mid':'p-bad';return '<span class="pill '+cl+'">'+p.toFixed(1).replace('.',',')+'%</span>'}
+function pctPill(p){if(p==null)return '<span class="pill p-gray">s/d</span>';var cl=p>=90?'p-ok':p>=70?'p-mid':'p-bad';return '<span class="pill '+cl+'">'+p.toFixed(1).replace('.',',')+'%</span>'}
 function resPill(r){return /^no cumple/i.test(r)?'<span class="pill p-bad">No cumple</span>':/^parcial/i.test(r)?'<span class="pill p-mid">Parcial</span>':/^cumple/i.test(r)?'<span class="pill p-ok">Cumple</span>':'<span class="pill p-gray">'+esc(r||'—')+'</span>'}
 function render(){
-  var M=$('#fM').value,Cn=$('#fC').value,R=$('#fR').value,Q=$('#fQ').value.trim().toLowerCase();LS.set('gpPaMes',M);
-  var L=RECS.filter(function(r){return (!M||r.mes===M)&&(!Cn||r.centro===Cn)});
+  var T=$('#fT').value,M=$('#fM').value,Cn=$('#fC').value,R=$('#fR').value,Q=$('#fQ').value.trim().toLowerCase();LS.set('gpPaMes',M);
+  var L=RECS.filter(function(r){return (!T||r.tipo===T)&&(!M||r.mes===M)&&(!Cn||r.centro===Cn)});
   var its=[];L.forEach(function(r){r.items.forEach(function(it){var nc=/^no cumple/i.test(it.res),pa=/^parcial/i.test(it.res),ob=!!it.com;
     var ok=R==='No Cumple'?nc:R==='Parcial'?pa:R==='obs'?ob:(nc||pa||ob);
     if(ok&&(!Q||(it.item+' '+it.area+' '+it.cat+' '+it.com+' '+it.resp+' '+r.centro).toLowerCase().indexOf(Q)>=0))its.push({r:r,it:it})})});
   var nc=0,pa=0,sum=0,k=0;L.forEach(function(r){nc+=r.c['No Cumple'];pa+=r.c.Parcial;if(r.pct!=null){sum+=r.pct;k++}});
-  var esperados=Cn?[Cn]:(MINE||CENTROS),hechos={};L.forEach(function(r){hechos[r.centro]=1});var falta=M?esperados.filter(function(c){return !hechos[c]}):[];
+  var esperados=Cn?[Cn]:(MINE||CENTROS),hechos={};var nomb=T==='Auditoría'?'auditorías':T==='Pre auditoría'?'pre auditorías':'registros';L.forEach(function(r){hechos[r.centro]=1});var falta=M?esperados.filter(function(c){return !hechos[c]}):[];
   var h='<div class="kpis">'+
-    '<div class="kpi"><b>'+L.length+(M&&!Cn?' <small style="display:inline;font-size:14px">de '+esperados.length+'</small>':'')+'</b><span>pre auditorías'+(M?' · '+esc(mesTxt(M)):'')+'</span></div>'+
+    '<div class="kpi"><b>'+L.length+(M&&!Cn?' <small style="display:inline;font-size:14px">de '+esperados.length+'</small>':'')+'</b><span>'+nomb+(M?' · '+esc(mesTxt(M)):'')+'</span></div>'+
     '<div class="kpi"><b class="'+(k?(sum/k>=90?'c-ok':sum/k>=75?'c-mid':'c-bad'):'')+'">'+(k?(sum/k).toFixed(1).replace('.',',')+'%':'—')+'</b><span>puntaje promedio</span></div>'+
     '<div class="kpi"><b class="c-bad">'+nc+'</b><span>ítems no cumple</span></div>'+
     '<div class="kpi"><b class="c-mid">'+pa+'</b><span>ítems parciales</span></div>'+
-    '<div class="kpi"><b>'+(falta.length)+'</b><span>centros sin pre auditoría</span>'+(falta.length?'<small>'+esc(falta.join(' · '))+'</small>':'')+'</div></div>';
-  h+='<h2>Pre auditorías</h2>';
-  if(!L.length)h+='<div class="empty">No hay pre auditorías para este filtro.</div>';
-  else h+='<div class="card tw"><table><thead><tr><th>Centro</th><th>Mes auditado</th><th>Realizada por</th><th>Fecha</th><th>Puntaje</th><th class="n">Cumple</th><th class="n">Parcial</th><th class="n">No cumple</th><th class="n">N/A</th><th></th></tr></thead><tbody>'+
-    L.map(function(r){return '<tr><td><b>'+esc(r.centro)+'</b></td><td>'+esc(mesTxt(r.mes))+'</td><td>'+esc(r.persona)+'</td><td>'+esc(fd(r.fecha))+(r.env&&r.env!==r.fecha?'<div class="sub">enviada '+esc(fd(r.env))+'</div>':'')+'</td><td>'+pctPill(r.pct)+(r.est?'<div class="sub">'+esc(r.est)+'</div>':'')+'</td>'+
+    '<div class="kpi"><b>'+(falta.length)+'</b><span>centros sin '+(T?T.toLowerCase():'auditoría ni pre auditoría')+'</span>'+(falta.length?'<small>'+esc(falta.join(' · '))+'</small>':'')+'</div></div>';
+  h+='<h2>Resultados por mes y tendencia</h2><div class="card" style="padding:12px 14px"><div style="position:relative;height:300px"><canvas id="cLin"></canvas></div><div class="sub" id="tnd" style="margin-top:6px"></div></div>';
+  h+='<h2>Detalle</h2>';
+  if(!L.length)h+='<div class="empty">No hay auditorías para este filtro.</div>';
+  else h+='<div class="card tw"><table><thead><tr><th>Tipo</th><th>Centro</th><th>Mes auditado</th><th>Realizada por</th><th>Fecha</th><th>Puntaje</th><th class="n">Cumple</th><th class="n">Parcial</th><th class="n">No cumple</th><th class="n">N/A</th><th></th></tr></thead><tbody>'+
+    L.map(function(r){return '<tr><td>'+(r.tipo==='Auditoría'?'<span class="pill p-blue">Auditoría</span>':'<span class="pill p-gray">Pre auditoría</span>')+'</td><td><b>'+esc(r.centro)+'</b></td><td>'+esc(mesTxt(r.mes))+'</td><td>'+esc(r.persona)+'</td><td>'+esc(fd(r.fecha))+(r.env&&r.env!==r.fecha?'<div class="sub">enviada '+esc(fd(r.env))+'</div>':'')+'</td><td>'+pctPill(r.pct)+(r.est?'<div class="sub">'+esc(r.est)+'</div>':'')+'</td>'+
       '<td class="n">'+r.c.Cumple+'</td><td class="n">'+r.c.Parcial+'</td><td class="n">'+r.c['No Cumple']+'</td><td class="n">'+r.c['N/A']+'</td>'+
       '<td>'+(r.folder?'<a href="'+SPW+encPath(r.folder)+'" target="_blank" rel="noopener" style="color:var(--red);font-weight:bold;font-size:13px;text-decoration:none">Informe ↗</a>':'')+'</td></tr>'}).join('')+'</tbody></table></div>';
   h+='<h2>Ítems con observaciones o incumplimientos · '+its.length+'</h2>';
   if(!its.length)h+='<div class="empty">Sin ítems con no cumple, parcial u observación para este filtro.</div>';
-  else{var by={};its.forEach(function(x){var k=x.r.centro+' · '+mesTxt(x.r.mes);(by[k]=by[k]||[]).push(x)});
+  else{var by={};its.forEach(function(x){var k=x.r.tipo+' · '+x.r.centro+' · '+mesTxt(x.r.mes);(by[k]=by[k]||[]).push(x)});
     h+='<div class="card">'+Object.keys(by).map(function(k){var arr=by[k].sort(function(a,b){var o=function(x){return /^no cumple/i.test(x.it.res)?0:/^parcial/i.test(x.it.res)?1:2};return o(a)-o(b)||a.it.n.localeCompare(b.it.n,undefined,{numeric:true})});
       return '<div class="grp">'+esc(k)+' · '+arr.length+' ítems</div>'+arr.map(function(x){var it=x.it;
         return '<div class="it"><div class="h"><span class="n">'+esc(it.n)+'</span>'+resPill(it.res)+'<span class="q">'+esc(it.item)+'</span></div>'+
           '<div class="m">'+esc(it.area)+(it.cat?' · '+esc(it.cat):'')+(it.com?'<br><b>Observación:</b> '+esc(it.com):'')+(it.resp?'<br><b>Responsable:</b> '+esc(it.resp):'')+(it.plazo?' · <b>Plazo:</b> '+esc(fd(it.plazo)||it.plazo):'')+'</div></div>'}).join('')}).join('')+'</div>'}
   $('#view').innerHTML=h;
+  if(window.Chart)grafico();
 }
-['#fM','#fC','#fR'].forEach(function(s){$(s).onchange=render});$('#fQ').oninput=render;
-$('#fX').onclick=function(){$('#fC').value='';$('#fR').value='';$('#fQ').value='';render()};
+function addM(m,n){var y=+m.slice(0,4),mo=+m.slice(5,7)-1+n;y+=Math.floor(mo/12);mo=((mo%12)+12)%12;return y+'-'+String(mo+1).padStart(2,'0')}
+function grafico(){
+  var cv=document.getElementById('cLin');if(!cv||!window.Chart)return;if(GRAF){GRAF.destroy();GRAF=null}
+  var T=$('#fT').value,Cn=$('#fC').value;
+  var L=RECS.filter(function(r){return r.pct!=null&&(!T||r.tipo===T)&&(!Cn||r.centro===Cn)});
+  if(!L.length){$('#tnd').textContent='Aún no hay resultados para graficar con este filtro.';return}
+  var mn=L.reduce(function(a,r){return r.mes<a?r.mes:a},MESHOY),last=L.reduce(function(a,r){return r.mes>a?r.mes:a},MESHOY),fin=addM(last>MESHOY?last:MESHOY,3);
+  var meses=[];for(var m=addM(mn,-1);m<=fin;m=addM(m,1))meses.push(m);
+  var PAL=['#bd0926','#1d4ed8','#16623f','#9a6700','#7c3aed','#0e7490','#52525b'];
+  var grupos={};L.forEach(function(r){var k=T?r.centro:r.tipo;(grupos[k]=grupos[k]||[]).push(r)});
+  var ds=Object.keys(grupos).sort().map(function(k,i){var by={};grupos[k].forEach(function(r){(by[r.mes]=by[r.mes]||[]).push(r.pct)});
+    return {label:k+(T?'':' · promedio'),data:meses.map(function(m){var a=by[m];return a?Math.round(a.reduce(function(x,y){return x+y},0)/a.length*10)/10:null}),borderColor:PAL[i%PAL.length],backgroundColor:PAL[i%PAL.length],tension:.25,spanGaps:true,pointRadius:4,borderWidth:2.5}});
+  var avg={};L.forEach(function(r){(avg[r.mes]=avg[r.mes]||[]).push(r.pct)});var xs=[],ys=[];meses.forEach(function(m,i){if(avg[m]){xs.push(i);ys.push(avg[m].reduce(function(a,b){return a+b},0)/avg[m].length)}});
+  var txt='';
+  if(xs.length>=2){var n=xs.length,sx=0,sy=0,sxy=0,sxx=0;for(var i=0;i<n;i++){sx+=xs[i];sy+=ys[i];sxy+=xs[i]*ys[i];sxx+=xs[i]*xs[i]}
+    var b=(n*sxy-sx*sy)/(n*sxx-sx*sx),a=(sy-b*sx)/n,x0=xs[0];
+    ds.push({label:'Tendencia',data:meses.map(function(m,i){return i>=x0?Math.max(0,Math.min(100,Math.round((a+b*i)*10)/10)):null}),borderColor:'#71717a',borderDash:[6,5],pointRadius:0,borderWidth:2,tension:0});
+    var proy=Math.max(0,Math.min(100,a+b*(meses.length-1)));
+    txt='Tendencia '+(b>0.3?'al alza':b<-0.3?'a la baja':'estable')+': '+(b>=0?'+':'')+b.toFixed(1).replace('.',',')+' puntos por mes; proyección a '+mesTxt(meses[meses.length-1])+': '+proy.toFixed(1).replace('.',',')+'%.';
+  }else txt='La tendencia se calcula cuando haya resultados de al menos 2 meses distintos.';
+  ds.push({label:'Meta aprobado (90%)',data:meses.map(function(){return 90}),borderColor:'#16623f',borderDash:[2,4],pointRadius:0,borderWidth:1.5});
+  $('#tnd').textContent=txt;
+  GRAF=new Chart(cv,{type:'line',data:{labels:meses.map(function(m){return MESES[+m.slice(5,7)-1].slice(0,3)+' '+m.slice(2,4)}),datasets:ds},
+    options:{maintainAspectRatio:false,interaction:{mode:'index',intersect:false},scales:{y:{min:Math.max(0,Math.floor((Math.min.apply(null,ys.concat([90]))-15)/10)*10),max:100,ticks:{callback:function(v){return v+'%'}}}},
+      plugins:{legend:{position:'bottom',labels:{boxWidth:12}},tooltip:{callbacks:{label:function(c){return c.dataset.label+': '+(c.parsed.y==null?'—':String(c.parsed.y).replace('.',',')+'%')}}}}}});
+}
+['#fT','#fM','#fC','#fR'].forEach(function(s){$(s).onchange=render});$('#fQ').oninput=render;
+$('#fX').onclick=function(){$('#fT').value='';$('#fC').value='';$('#fR').value='';$('#fQ').value='';render()};
 cargar(false);
 })();
 </script>
