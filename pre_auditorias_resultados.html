@@ -121,9 +121,9 @@ function csv(t){var rows=[],row=[],cur='',q=false;t=String(t||'').replace(/^\ufe
   var h=(rows.shift()||[]).map(function(x){return x.trim().toLowerCase()}),ix=function(k){return h.indexOf(k)};
   return rows.filter(function(r){return r.length>3}).map(function(r){return {n:r[ix('n')]||'',area:r[ix('area')]||'',cat:r[ix('categoria')]||'',item:r[ix('item')]||'',res:(r[ix('resultado')]||'').trim(),com:(r[ix('comentario')]||'').trim(),resp:r[ix('responsable')]||'',plazo:r[ix('plazo')]||''}})}
 function compact(j,items){
-  var f=j.fields||{},p=j.programa||{};var mes=p.mes||'';
+  var f=j.fields||{},p=j.programa||{};var mm=String(j.summary||'').match(/Mes auditado:\s*(\d{4}-\d{2})/),mes=mm?mm[1]:'';
   if(!mes){var m=String(f.lugar||'').match(/(\w+)\s+(\d{4})/);if(m){var k=MESES.map(function(x){return x.toLowerCase()}).indexOf(m[1].toLowerCase());if(k>=0)mes=m[2]+'-'+String(k+1).padStart(2,'0')}}
-  if(!mes)mes=String(f.fecha||'').slice(0,7);
+  if(!mes)mes=p.mes||String(f.fecha||'').slice(0,7);
   var c={Cumple:0,Parcial:0,'No Cumple':0,'N/A':0};items.forEach(function(it){var r=/^no cumple/i.test(it.res)?'No Cumple':/^parcial/i.test(it.res)?'Parcial':/^n\/?a/i.test(it.res)?'N/A':/^cumple/i.test(it.res)?'Cumple':'';if(r)c[r]++});
   var apl=c.Cumple+c.Parcial+c['No Cumple'],pct=apl?(c.Cumple+c.Parcial/2)/apl*100:null;
   var m2=String(f.tipo||j.subject||'').match(/(\d+[.,]\d)\s*%/);if(m2&&pct==null)pct=parseFloat(m2[1].replace(',','.'));
@@ -144,7 +144,7 @@ async function cargar(force){
         else if(/_datos\.json$/i.test(x.name)){(dirs[path]=dirs[path]||{}).json=x}else if(/planilla_resultados\.csv$/i.test(x.name)){(dirs[path]=dirs[path]||{}).csv=x}});
       for(var k=0;k<subs.length;k+=8)await Promise.all(subs.slice(k,k+8).map(function(p){return walk(p,depth+1)}))}
     await walk(ROOT,0);
-    var keys=Object.keys(dirs).filter(function(k){return dirs[k].json}),cache=force?{}:LS.get('gpPaCache1',{}),out={};
+    var keys=Object.keys(dirs).filter(function(k){return dirs[k].json}),cache=force?{}:LS.get('gpPaCache2',{}),out={};
     var need=keys.filter(function(k){var d=dirs[k],c=cache[k],e=d.json.eTag+'|'+(d.csv?d.csv.eTag:'');if(c&&c.e===e){out[k]=c;return false}return true});
     for(var i=0;i<need.length;i++){
       $('#sync').innerHTML='<span><span class="spin"></span>Leyendo pre auditoría '+(i+1)+' de '+need.length+'…</span>';
@@ -153,7 +153,7 @@ async function cargar(force){
       var items=[];if(d.csv){var r=await g('/drives/'+REP+'/items/'+d.csv.id+'/content',{raw:true});if(r.ok)items=csv(await r.text())}
       if(j)out[need[i]]={e:d.json.eTag+'|'+(d.csv?d.csv.eTag:''),d:compact(j,items)};
     }
-    LS.set('gpPaCache1',out);
+    LS.set('gpPaCache2',out);
     var seen={};RECS=Object.keys(out).map(function(k){return out[k].d}).filter(function(r){if(!r.id||seen[r.id])return false;seen[r.id]=1;return !MINE||MINE.indexOf(r.centro)>=0})
       .sort(function(a,b){return (b.mes+b.fecha).localeCompare(a.mes+a.fecha)});
     llenar();render();
